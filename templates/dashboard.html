@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>看盤視窗</title>
+<link rel="icon" type="image/png" href="{{ url_for('static', filename='icon.png') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body data-mode="{{ mode }}" class="shell">
+
+<!-- ============================== 左側欄 ============================== -->
+<aside class="sidebar">
+  <div class="brand"><img class="logo-img" src="{{ url_for('static', filename='icon.png') }}" alt=""> 看盤視窗</div>
+  {% if mode == 'test' %}<span class="pill warn env">測試環境</span>{% else %}<span class="pill danger env">正式環境 · 真實下單</span>{% endif %}
+  <nav class="side-nav" id="tabs">
+    <a data-tab="trade" class="on"><span class="ico">▤</span><span>看盤下單</span></a>
+    <a data-tab="radar"><span class="ico">⇡</span><span>漲停雷達</span></a>
+    <a data-tab="etf"><span class="ico">≋</span><span>ETF 折溢價</span></a>
+    <a data-tab="spider"><span class="ico">✳</span><span>蛛網策略</span><em class="nav-badge hidden" id="spider-badge">執行中</em></a>
+  </nav>
+  <div class="side-foot">
+    <span class="feed" id="feed" title="行情來源">● 行情連線中</span>
+    <span class="clock" id="clock">--:--:--</span>
+    <span class="pill" id="mkt-stock">證券 —</span>
+    <span class="pill" id="mkt-fut">期貨 —</span>
+    <span class="muted small user">{{ user }}</span>
+    <form method="post" action="/logout"><button class="ghost">登出</button></form>
+    <a class="version" id="version" title="版本紀錄">v{{ version }}</a>
+  </div>
+</aside>
+
+<div class="modal hidden" id="ver-modal">
+  <div class="modal-box">
+    <h3>看盤視窗 v{{ version }}</h3>
+    <p class="muted small">建置日期 {{ version_date }}</p>
+    <dl class="cf-list ver-list">{% for v, note in changelog %}<dt>v{{ v }}</dt><dd>{{ note }}</dd>{% endfor %}</dl>
+    <div class="modal-actions single"><button class="ghost" id="ver-close">關閉</button></div>
+  </div>
+</div>
+
+<div class="content">
+
+<!-- ============================== 看盤下單 ============================== -->
+<main class="trade-grid tab-pane on" id="pane-trade">
+  <div class="trade-main">
+    <div class="quote-row">
+      <section class="card quote-card" id="card-index">
+        <div class="card-head">
+          <div><div class="eyebrow">加權股價指數</div><div class="title" data-f="name">TAIEX</div></div>
+          <span class="code">IX0001</span>
+        </div>
+        <div class="big-row">
+          <div class="big" data-f="last">—</div>
+          <div class="chg"><span data-f="change">—</span><span data-f="changePct">—</span></div>
+        </div>
+        <svg class="spark" viewBox="0 0 300 70" preserveAspectRatio="none" data-spark="index"></svg>
+        <dl class="stats">
+          <div><dt>開盤</dt><dd data-f="open">—</dd></div>
+          <div><dt>最高</dt><dd data-f="high">—</dd></div>
+          <div><dt>最低</dt><dd data-f="low">—</dd></div>
+          <div><dt>昨收</dt><dd data-f="prev">—</dd></div>
+          <div><dt>成交金額</dt><dd data-f="valueYi">—</dd></div>
+        </dl>
+        <div class="foot muted small srcinfo" data-f="srcinfo">—</div>
+      </section>
+
+      <section class="card quote-card" id="card-fut">
+        <div class="card-head">
+          <div><div class="eyebrow">台指期 · 近月</div><div class="title" data-f="name">臺股期貨</div></div>
+          <div class="seg small-seg" id="fut-seg">
+            <a data-sess="regular" class="on">日盤</a><a data-sess="afterhours">夜盤</a>
+          </div>
+        </div>
+        <div class="big-row">
+          <div class="big" data-f="last">—</div>
+          <div class="chg"><span data-f="change">—</span><span data-f="changePct">—</span></div>
+        </div>
+        <svg class="spark" viewBox="0 0 300 70" preserveAspectRatio="none" data-spark="fut"></svg>
+        <dl class="stats">
+          <div><dt>開盤</dt><dd data-f="open">—</dd></div>
+          <div><dt>最高</dt><dd data-f="high">—</dd></div>
+          <div><dt>最低</dt><dd data-f="low">—</dd></div>
+          <div><dt>成交量</dt><dd data-f="volume">—</dd></div>
+          <div><dt>基差</dt><dd data-f="basis">—</dd></div>
+        </dl>
+        <div class="foot muted small" data-f="contract">—</div>
+        <div class="foot muted small srcinfo" data-f="srcinfo">—</div>
+      </section>
+    </div>
+
+    <section class="card holdings">
+      <div class="card-head">
+        <div><div class="eyebrow">庫存持股</div><div class="title">即時行情與漲跌 <span class="muted small">（點一列帶入右側下單）</span></div></div>
+        <div class="summary">
+          <div><span class="muted small">參考市值</span><b id="sum-mv">—</b></div>
+          <div><span class="muted small">今日損益</span><b id="sum-day">—</b></div>
+          <div><span class="muted small">未實現損益</span><b id="sum-pl">—</b></div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>股票</th><th>類別</th><th class="r">庫存(股)</th><th class="r">成交</th>
+            <th class="r">漲跌</th><th class="r">幅度</th><th class="r">最高 / 最低</th><th class="r">成交量</th>
+            <th class="r">成本</th><th class="r">參考市值</th><th class="r">今日損益</th><th class="r">未實現損益</th>
+          </tr></thead>
+          <tbody id="hold-body" class="clickable"><tr><td colspan="12" class="muted center">載入中…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card orders">
+      <div class="card-head">
+        <div><div class="eyebrow">今日委託</div><div class="title">委託回報 <span class="muted small">（★ = 本程式送出）</span></div></div>
+        <div class="row-inline">
+          <label class="chk"><input type="checkbox" id="only-mine"> 只看本程式</label>
+          <button class="ghost" id="orders-refresh">重新整理</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>時間</th><th>類別</th><th>帳號</th><th>商品</th><th>買賣</th><th class="r">價格</th><th class="r">委託</th><th class="r">成交</th><th>狀態</th><th>單號</th><th></th></tr></thead>
+          <tbody id="orders-body"><tr><td colspan="11" class="muted center">—</td></tr></tbody>
+        </table>
+      </div>
+      <div class="muted small" id="orders-err"></div>
+    </section>
+
+    <section class="card preorders">
+      <div class="card-head">
+        <div><div class="eyebrow">預掛單</div><div class="title">收盤後預掛 · 開盤自動送出 <span class="muted small">（程式需保持開啟並登入）</span></div></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>建立</th><th>帳號</th><th>商品</th><th>買賣</th><th class="r">價格</th><th class="r">數量</th><th>預定送出</th><th>狀態</th><th>訊息</th><th></th></tr></thead>
+          <tbody id="pre-body"><tr><td colspan="10" class="muted center">目前沒有預掛單</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <aside class="trade-side">
+    <section class="card ticket" id="ticket">
+      <div class="seg" id="kind-seg">
+        <a data-kind="stock" class="on">證券下單</a><a data-kind="fut">期貨下單</a>
+      </div>
+      <div class="session-banner" id="sess-banner"></div>
+
+      <form id="f-stock" class="tform" autocomplete="off">
+        <div class="cols2">
+          <div><label>證券帳號</label>
+            <select name="account">{% for a in stock_accounts %}<option value="{{ a.key }}">{{ a.label }}</option>{% endfor %}</select></div>
+          <div><label>股票代號</label>
+            <div class="row2"><input name="symbol" placeholder="2330" maxlength="10"><button type="button" class="ghost" data-act="lookup">查</button></div></div>
+        </div>
+        <div class="sides">
+          <button type="button" class="side buy on" data-side="Buy">買進</button>
+          <button type="button" class="side sell" data-side="Sell">賣出</button>
+        </div>
+        <div class="cols3">
+          <div><label>交易類別</label>
+            <select name="orderType"><option value="Stock">現股</option><option value="Margin">融資</option><option value="Short">融券</option><option value="DayTrade">現沖先賣</option></select></div>
+          <div><label>盤別</label>
+            <select name="market"><option value="Common">整股</option><option value="IntradayOdd">盤中零股</option><option value="Odd">盤後零股</option></select></div>
+          <div><label>條件</label>
+            <select name="tif"><option>ROD</option><option>IOC</option><option>FOK</option></select></div>
+        </div>
+        <div class="cols2">
+          <div><label>價格類型</label>
+            <select name="priceType"><option value="Limit">限價</option><option value="Market">市價</option><option value="LimitUp">漲停</option><option value="LimitDown">跌停</option><option value="Reference">平盤</option></select></div>
+          <div><label>數量 <span class="muted" data-unit>（張）</span></label>
+            <div class="stepper"><button type="button" data-qstep="-1">−</button><input name="qty" value="1" inputmode="numeric"><button type="button" data-qstep="1">＋</button></div></div>
+        </div>
+        <label>價格</label>
+        <div class="stepper"><button type="button" data-step="-1">−</button><input name="price" inputmode="decimal"><button type="button" data-step="1">＋</button></div>
+        <div class="est muted small" id="est-stock">—</div>
+        <button type="submit" class="submit buy">送出委託</button>
+        <p class="hint">單筆上限：整股 {{ cfg.max_stock_lots }} 張、零股 {{ cfg.max_odd_shares }} 股</p>
+      </form>
+
+      <form id="f-fut" class="tform hidden" autocomplete="off">
+        <label>期貨帳號</label>
+        <select name="account">{% for a in fut_accounts %}<option value="{{ a.key }}">{{ a.label }}</option>{% endfor %}</select>
+        <label>商品</label>
+        <div class="seg small-seg" id="prod-seg">
+          <a data-prod="TXF" class="on">台指期</a><a data-prod="MXF">小台指</a><a data-prod="TMF">微台指</a>
+        </div>
+        <div class="row2" style="margin-top:8px"><input name="symbol" placeholder="合約代號（自動帶近月）" maxlength="10"><button type="button" class="ghost" data-act="lookup">查</button></div>
+        <div class="sides">
+          <button type="button" class="side buy on" data-side="Buy">買進</button>
+          <button type="button" class="side sell" data-side="Sell">賣出</button>
+        </div>
+        <div class="cols3">
+          <div><label>新平倉</label>
+            <select name="orderType"><option value="Auto">自動</option><option value="New">新倉</option><option value="Close">平倉</option><option value="FdayTrade">當沖</option></select></div>
+          <div><label>盤別</label>
+            <select name="session"><option value="auto">依時段</option><option value="regular">日盤</option><option value="afterhours">夜盤</option></select></div>
+          <div><label>條件</label>
+            <select name="tif"><option>ROD</option><option>IOC</option><option>FOK</option></select></div>
+        </div>
+        <div class="cols2">
+          <div><label>價格類型</label>
+            <select name="priceType"><option value="Limit">限價</option><option value="Market">市價</option><option value="RangeMarket">範圍市價</option></select></div>
+          <div><label>口數</label>
+            <div class="stepper"><button type="button" data-qstep="-1">−</button><input name="qty" value="1" inputmode="numeric"><button type="button" data-qstep="1">＋</button></div></div>
+        </div>
+        <label>價格</label>
+        <div class="stepper"><button type="button" data-step="-1">−</button><input name="price" inputmode="decimal"><button type="button" data-step="1">＋</button></div>
+        <div class="est muted small" id="est-fut">—</div>
+        <button type="submit" class="submit buy">送出委託</button>
+        <p class="hint">單筆上限 {{ cfg.max_fut_lots }} 口</p>
+      </form>
+    </section>
+
+    <section class="card" id="quote-panel">
+      <div class="card-head">
+        <div><div class="eyebrow" id="qp-eyebrow">即時報價</div><div class="title" id="qp-title">輸入代號後按「查」</div></div>
+        <span class="code" id="qp-flags" style="display:none"></span>
+      </div>
+      <div class="big-row"><div class="big mid" id="qp-last">—</div><div class="chg"><span id="qp-chg">—</span><span id="qp-pct">—</span></div></div>
+      <dl class="stats" id="qp-stats"></dl>
+      <div class="book" id="qp-book"><div class="muted small center">五檔（點價格帶入）</div></div>
+    </section>
+  </aside>
+</main>
+
+<!-- ============================== 漲停雷達 ============================== -->
+<main class="tab-pane single" id="pane-radar">
+  <section class="card chase-card">
+    <div class="card-head">
+      <div><div class="eyebrow">追漲停</div><div class="title">用金額追價 <span class="muted small">（依漲停價自動換算張數；以「漲停價」委託買進）</span></div></div>
+    </div>
+    <div class="chase">
+      <label class="amt">每檔下單總金額
+        <span class="amt-input"><input type="text" id="c-amt" inputmode="numeric" value="100,000"><em>元</em></span>
+      </label>
+      <div class="quick" id="c-quick">
+        <button class="ghost" data-amt="50000">5 萬</button><button class="ghost" data-amt="100000">10 萬</button>
+        <button class="ghost" data-amt="300000">30 萬</button><button class="ghost" data-amt="500000">50 萬</button>
+        <button class="ghost" data-amt="1000000">100 萬</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="c-odd" checked> 不足一張時改買盤中零股</label>
+      <label class="chk"><input type="checkbox" id="c-fee" checked> 預留手續費（0.1425%）</label>
+      <label>帳號 <select id="c-acct">{% for a in stock_accounts %}<option value="{{ a.key }}">{{ a.label }}</option>{% endfor %}</select></label>
+    </div>
+    <p class="hint">整股單筆上限 {{ cfg.max_stock_lots }} 張（config.json 可調），超過時以上限計算。每一筆仍會跳出確認視窗。</p>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div><div class="eyebrow">漲停雷達</div><div class="title">即將漲停的股票 <span class="muted small">（全市場快照）</span></div></div>
+      <div class="muted small" id="radar-meta">—</div>
+    </div>
+    <div class="filters">
+      <label>排序 <select id="r-sort">
+        <option value="time">漲停快慢（最早漲停優先）</option>
+        <option value="gap">距漲停最近</option>
+        <option value="pct">漲幅最大</option>
+      </select></label>
+      <label>漲幅 ≥ <input type="number" id="r-pct" value="7" step="0.5" min="0" max="10">%</label>
+      <label>成交量 ≥ <input type="number" id="r-vol" value="500" step="100" min="0">張</label>
+      <label class="chk"><input type="checkbox" id="r-tse" checked> 上市</label>
+      <label class="chk"><input type="checkbox" id="r-otc" checked> 上櫃</label>
+      <label class="chk"><input type="checkbox" id="r-etf"> 含 ETF</label>
+      <label class="chk"><input type="checkbox" id="r-limit" checked> 含已漲停</label>
+      <label class="chk"><input type="checkbox" id="r-auto" checked> 每 5 秒自動更新</label>
+    </div>
+    <div class="radar-sum" id="radar-sum"></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="r">#</th><th>股票</th><th>市場</th><th class="r">成交</th><th>漲幅</th><th class="r">漲停價</th><th class="r">距漲停</th><th class="r">漲停時間</th><th>狀態</th><th class="r">成交量</th><th class="r">可買</th><th class="r">預估金額</th><th></th></tr></thead>
+        <tbody id="radar-body" class="clickable"><tr><td colspan="13" class="muted center">載入中…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<!-- ============================== ETF 折溢價 ============================== -->
+<main class="tab-pane etf-grid" id="pane-etf">
+  <section class="card">
+    <div class="card-head">
+      <div><div class="eyebrow">ETF 折溢價</div><div class="title">預估淨值與折溢價變化</div></div>
+      <div class="muted small" id="etf-meta">—</div>
+    </div>
+    <div class="filters">
+      <input id="e-q" placeholder="搜尋代號或名稱（如 0050、高股息）">
+      <label>|折溢價| ≥ <input type="number" id="e-th" value="0" step="0.1" min="0">%</label>
+      <select id="e-sort">
+        <option value="premium-desc">溢價最多</option><option value="premium-asc">折價最多</option>
+        <option value="delta-desc">今日溢價擴大</option><option value="delta-asc">今日折價擴大</option>
+        <option value="units-desc">單位數增加</option><option value="code">代號</option>
+      </select>
+    </div>
+    <div class="table-wrap tall">
+      <table>
+        <thead><tr><th>ETF</th><th class="r">成交價</th><th class="r">預估淨值</th><th class="r">折溢價</th><th>今日走勢</th><th class="r">今日區間</th><th class="r">較開始</th><th class="r">單位數增減</th><th class="r">時間</th></tr></thead>
+        <tbody id="etf-body" class="clickable"><tr><td colspan="9" class="muted center">載入中…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+  <section class="card" id="etf-detail">
+    <div class="card-head"><div><div class="eyebrow">走勢</div><div class="title" id="ed-title">點選左側 ETF 查看</div></div></div>
+    <div class="big-row"><div class="big" id="ed-prem">—</div><div class="muted" id="ed-sub"></div></div>
+    <svg class="chart" id="ed-chart-prem" viewBox="0 0 400 160" preserveAspectRatio="none"></svg>
+    <div class="legend muted small">折溢價 %（0 為虛線）</div>
+    <svg class="chart" id="ed-chart-px" viewBox="0 0 400 160" preserveAspectRatio="none"></svg>
+    <div class="legend small"><span class="lg px">■ 成交價</span> <span class="lg nav">■ 預估淨值</span></div>
+    <dl class="stats" id="ed-stats"></dl>
+    <div class="holdings-box">
+      <div class="hb-head"><span class="eyebrow">前 10 大持股</span><span class="muted small" id="ed-hold-meta"></span></div>
+      <div id="ed-hold"><div class="muted small">點選 ETF 後顯示</div></div>
+    </div>
+    <button class="ghost wide-btn" id="ed-order">帶入下單</button>
+  </section>
+</main>
+
+<!-- ============================== 蛛網策略 ============================== -->
+<main class="tab-pane spider-grid" id="pane-spider">
+  <section class="card sp-form">
+    <div class="card-head">
+      <div><div class="eyebrow">蛛網策略</div><div class="title">網格參數</div></div>
+      <span class="sp-status" id="sp-status">未啟動</span>
+    </div>
+    <form id="sp-f" autocomplete="off">
+      <div class="seg" id="sp-kind"><a data-kind="fut" class="on">期貨</a><a data-kind="stock">證券</a></div>
+      <label>帳號</label>
+      <select name="account" data-for="fut">{% for a in fut_accounts %}<option value="{{ a.key }}">{{ a.label }}</option>{% endfor %}</select>
+      <select name="accountStock" data-for="stock" class="hidden">{% for a in stock_accounts %}<option value="{{ a.key }}">{{ a.label }}</option>{% endfor %}</select>
+      <label>商品</label>
+      <div class="seg small-seg" id="sp-prod" data-for="fut"><a data-prod="MXF" class="on">小台指</a><a data-prod="TXF">台指期</a><a data-prod="TMF">微台指</a></div>
+      <div class="row2" style="margin-top:8px"><input name="symbol" placeholder="代號" maxlength="10"><button type="button" class="ghost" id="sp-px">帶入現價</button></div>
+      <div class="cols2">
+        <div><label>策略方向</label>
+          <select name="mode"><option value="long">做多網格（低買高賣）</option><option value="both" data-for="fut">雙向網格（期貨）</option></select></div>
+        <div><label>中心價</label><input name="center" inputmode="decimal"></div>
+      </div>
+      <div class="cols3">
+        <div><label>網格間距</label><input name="step" inputmode="decimal" value="50"></div>
+        <div><label>下方層數</label><input name="levelsDown" inputmode="numeric" value="4"></div>
+        <div><label>上方層數</label><input name="levelsUp" inputmode="numeric" value="0"></div>
+      </div>
+      <div class="cols3">
+        <div><label>每格數量 <span class="muted" id="sp-unit">（口）</span></label><input name="qty" inputmode="numeric" value="1"></div>
+        <div><label>停損下限</label><input name="stopLow" inputmode="decimal" placeholder="選填"></div>
+        <div><label>停損上限</label><input name="stopHigh" inputmode="decimal" placeholder="選填"></div>
+      </div>
+      <div class="sp-hint muted small" id="sp-hint">—</div>
+      <label>回測期間</label>
+      <div class="seg small-seg" id="sp-days"><a data-days="0" class="on" title="今日 1 分 K">今日</a><a data-days="5">5 日</a><a data-days="10">10 日</a><a data-days="20">20 日</a></div>
+      <div class="sp-actions">
+        <button type="button" class="ghost" id="sp-bt">回測</button>
+        <button type="button" class="submit buy" id="sp-start">啟動策略</button>
+        <button type="button" class="submit sell hidden" id="sp-stop">停止策略</button>
+      </div>
+      <p class="hint">每格成交後在上方（或下方）一格掛停利，停利成交後重新掛單循環。觸發停損會刪除所有未成交委託，但<b>不會自動平倉</b>。
+        證券網格同日買賣需具當沖資格。正式啟動前請先在測試環境試跑。</p>
+    </form>
+  </section>
+
+  <section class="card sp-chart-card">
+    <div class="card-head">
+      <div><div class="eyebrow" id="sp-chart-eyebrow">網格預覽</div><div class="title" id="sp-chart-title">—</div></div>
+      <div class="legend small"><span class="lg buy">━ 買進層</span> <span class="lg sell">━ 賣出層</span> <span class="lg ctr">━ 中心價</span> <span class="lg stop">┅ 停損</span></div>
+    </div>
+    <svg class="sp-chart" id="sp-chart" viewBox="0 0 800 380" preserveAspectRatio="none"></svg>
+    <div class="sp-stats" id="sp-stats"></div>
+    <svg class="sp-eq" id="sp-eq" viewBox="0 0 800 90" preserveAspectRatio="none"></svg>
+  </section>
+
+  <section class="card sp-levels">
+    <div class="card-head"><div><div class="eyebrow">網格狀態</div><div class="title">每層委託與持有</div></div></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>層</th><th>方向</th><th class="r">進場價</th><th class="r">停利價</th><th>狀態</th><th class="r">成交價</th></tr></thead>
+        <tbody id="sp-lv-body"><tr><td colspan="6" class="muted center">—</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card sp-log-card">
+    <div class="card-head"><div><div class="eyebrow">紀錄</div><div class="title">策略紀錄 / 回測交易</div></div></div>
+    <ol class="sp-log" id="sp-log"><li class="muted small">—</li></ol>
+  </section>
+</main>
+
+</div>
+
+<footer class="status-bar">
+  <span id="status-dot" class="dot"></span><span id="status-text">連線中…</span>
+  <span class="muted small">紅漲綠跌 · 損益為估算未含費稅 · ETF 淨值來源：證交所（約 15 秒延遲）</span>
+</footer>
+
+<!-- 下單確認 -->
+<div class="modal hidden" id="confirm">
+  <div class="modal-box">
+    <div class="modal-env" id="cf-env"></div>
+    <h3 id="cf-title">確認委託</h3>
+    <dl class="cf-list" id="cf-list"></dl>
+    <label class="chk" id="cf-check-wrap"><input type="checkbox" id="cf-check"> 我已確認以上內容，送出後將成為真實委託</label>
+    <div class="modal-actions">
+      <button class="ghost" id="cf-cancel">取消</button>
+      <button class="submit" id="cf-ok">確認送出</button>
+    </div>
+  </div>
+</div>
+<div class="toast hidden" id="toast"></div>
+
+<script>window.KP_CFG = {{ cfg|tojson }}; window.KP_MODE = "{{ mode }}";</script>
+<script src="{{ url_for('static', filename='common.js') }}"></script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+<script src="{{ url_for('static', filename='order.js') }}"></script>
+<script src="{{ url_for('static', filename='radar.js') }}"></script>
+<script src="{{ url_for('static', filename='etf.js') }}"></script>
+<script src="{{ url_for('static', filename='spider.js') }}"></script>
+</body>
+</html>

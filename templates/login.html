@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>看盤視窗 · 登入</title>
+<link rel="icon" type="image/png" href="{{ url_for('static', filename='icon.png') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="login-body">
+<main class="login-wrap">
+  <div class="brand"><img class="logo-img" src="{{ url_for('static', filename='icon.png') }}" alt=""> 看盤視窗</div>
+  <p class="muted">富邦新一代 API · 庫存 / 台指期 / 加權指數</p>
+
+  <div class="seg">
+    <a href="?mode=prod" class="{{ 'on' if mode == 'prod' else '' }}">正式環境</a>
+    <a href="?mode=test" class="{{ 'on' if mode == 'test' else '' }}">測試環境</a>
+  </div>
+
+  <form class="panel" method="post" autocomplete="off">
+    {% if mode == 'test' %}
+      <label>測試帳號</label>
+      <select name="pid">{% for t in test_ids %}<option>{{ t }}</option>{% endfor %}</select>
+      <input type="hidden" name="pwd" value="{{ test_pwd }}">
+      <input type="hidden" name="cpwd" value="{{ test_pwd }}">
+      <p class="hint">測試環境密碼皆為 12345678（官方說明包）</p>
+    {% else %}
+      <label>身分證字號</label>
+      <input name="pid" value="{{ pid }}" placeholder="A123456789" required>
+      <label>登入密碼</label>
+      <input name="pwd" type="password" required>
+      <label>憑證檔</label>
+      <select name="cert">
+        {% for c in certs %}<option value="{{ c }}" {% if c == cert %}selected{% endif %}>{{ c }}</option>{% endfor %}
+        {% if not certs %}<option value="">（找不到 .pfx 憑證檔）</option>{% endif %}
+      </select>
+      <label>或自行輸入憑證路徑（選填，例如隨身碟）</label>
+      <input name="manual" value="{{ manual }}" placeholder="E:\F123456789.pfx">
+      <p class="hint">也可以把 .pfx 放進程式資料夾或 certs 資料夾，會自動出現在上方選單。</p>
+      <label>憑證密碼（選填）</label>
+      <input name="cpwd" type="password" placeholder="預設密碼請留空">
+    {% endif %}
+    {% if error %}<div class="alert">✘ {{ error }}</div>{% endif %}
+    <button type="submit">登入並開始看盤</button>
+  </form>
+  <p class="hint center">密碼只用於本次登入、不會儲存。送出委託前都會再次確認。</p>
+  <p class="hint center">看盤視窗 v{{ version }}（{{ version_date }}）</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "port": 5001,
+  "max_stock_lots": 10,
+  "max_odd_shares": 999,
+  "max_fut_lots": 2,
+  "user_def": "KPWIN",
+  "broker_codes": {},
+  "spider_max_levels": 10,
+  "spider_max_total_stock_lots": 20,
+  "spider_max_total_fut_lots": 6,
+  "fut_fee_per_lot": 50
+}

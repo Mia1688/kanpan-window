@@ -1,0 +1,4 @@
+﻿flask
+pillow
+pyinstaller
+# fubon_neo（富邦新一代 API SDK）由 setup.ps1 從富邦官網下載 wheel 安裝

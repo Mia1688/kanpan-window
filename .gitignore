@@ -1,0 +1,27 @@
+# ===== 個人資料：絕對不要上傳 =====
+# 個人設定、券商分公司代號對照（範本見 config.example.json）
+config.json
+# 預掛單、策略狀態、ETF 紀錄
+data/
+# 富邦 SDK 紀錄：含身分證字號、姓名、帳號
+log/
+# 個人憑證
+certs/
+*.pfx
+*.p12
+
+# ===== 第三方檔案（由 setup.ps1 從富邦官網下載）=====
+certs_test/
+downloads/
+
+# ===== 建置產物 =====
+.venv/
+build/
+dist/
+dist_next/
+*.spec
+version_info.txt
+icon_preview.png
+__pycache__/
+*.pyc
+*.tmp
